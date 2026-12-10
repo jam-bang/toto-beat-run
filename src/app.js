@@ -82,9 +82,29 @@ function beginAttempt() {
   simT = cp ? cp.t : 0; lastCpT = simT; attemptStartT = simT;
   trail = []; rot = 0; squash = 0; held = pointers.size > 0; pressQ = 0;
   camX = P.x - (W / cell) * 0.32;
+  if (cp) countdown(); else goPlay();
+}
+// 연습 체크포인트·일시정지 후에는 바로 출발하지 않고 3·2·1 카운트다운
+let readyT = 0, readyBd = 0.5;
+function countdown() {
+  state = 'ready'; readyBd = Math.max(0.45, L.beatDur); readyT = readyBd * 3;
+  const ctx = AUDIO.init(); if (ctx) for (let i = 0; i < 3; i++) AUDIO.sfx.tick(ctx.currentTime + 0.03 + i * readyBd);
+}
+function goPlay() {
   const r = AUDIO.start(L, simT);
   fb = r ? null : { from: simT - 0.1, start: performance.now() / 1000 };
+  held = pointers.size > 0; pressQ = 0; attemptStartT = simT;
   state = 'play';
+}
+// 체크포인트 안전 검사: 출발 직후 0.45초는 아무것도 안 눌러도 살아야 하고, 0.8초까지는 (안 누르기/계속 누르기 중 하나로) 살아남는 지점만 저장
+function survive(P0, t0, h, steps) {
+  const Q = CORE.clone(P0); let t = t0;
+  for (let i = 0; i < steps; i++) { t += K.DT; CORE.step(L, Q, t, h, false); if (Q.dead) return false; if (Q.won) return true; }
+  return true;
+}
+function safeSpot(P0, t0) {
+  if (!survive(P0, t0, false, 108)) return false;
+  return survive(P0, t0, false, 192) || survive(P0, t0, true, 192);
 }
 function die() {
   state = 'dead'; deadT = practice ? 0.45 : 0.62;
@@ -146,18 +166,23 @@ function update(dt) {
       const ev = CORE.step(L, P, simT, held || pressed, pressed);
       if (ev.length) handleEvents(ev);
       if (state !== 'play') break;
-      if (practice && simT - lastCpT >= L.beatDur * 4 && (P.grounded || P.mode === 'jet' || P.mode === 'zip')) {
+      if (practice && simT - lastCpT >= L.beatDur * 4 && (P.grounded || P.mode === 'jet' || P.mode === 'zip') && safeSpot(P, simT)) {
         cps.push({ t: simT, P: CORE.clone(P) }); lastCpT = simT;
       }
     }
     if (target - simT > 0.5) { simT = target; } // 탭 전환 등 큰 지연
+  } else if (state === 'ready') {
+    const before = Math.ceil(readyT / readyBd);
+    readyT -= dt;
+    if (readyT <= 0) { popups.push({ text: '출발!', t: 0.6, col: '#7dff8a', big: true }); goPlay(); }
+    else if (Math.ceil(readyT / readyBd) !== before) pulse = 1;
   } else if (state === 'dead') {
     deadT -= dt; if (deadT <= 0) beginAttempt();
   } else if (state === 'won') {
     wonT += dt; P.x += (12 + wonT * 30) * dt; P.y += (2 + wonT * 8) * dt;
   }
   // 시각 상태
-  const vis = state === 'play' || state === 'dead' || state === 'won' || state === 'pause';
+  const vis = state === 'play' || state === 'dead' || state === 'won' || state === 'pause' || state === 'ready';
   if (vis && P) {
     if (state !== 'won') camX = P.x - (W / cell) * 0.32;
     const corr = P.mode !== 'hop' || P.gs < 0;
@@ -295,7 +320,15 @@ function drawObj(o, pal, collected) {
       break; }
     case 'P': {
       const cx = x + cell / 2, b = y, r = cell * 0.42;
-      g.globalCompositeOperation = 'lighter'; glow(cx, b - r * 0.3, cell * (0.9 + pulse * 0.3), '#ffe14d', 0.7); g.globalCompositeOperation = 'source-over';
+      // 위로 솟는 빛기둥 + 화살표: "밟으면 높이 튀어 올라요"
+      const colH = cell * 2.5, gr = g.createLinearGradient(0, b, 0, b - colH);
+      gr.addColorStop(0, 'rgba(255,225,77,0.35)'); gr.addColorStop(1, 'rgba(255,225,77,0)');
+      g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.fillRect(x + cell * 0.12, b - colH, cell * 0.76, colH);
+      g.strokeStyle = 'rgba(255,240,170,0.9)'; g.lineWidth = Math.max(2, cell * 0.07); g.lineCap = 'round';
+      for (let k = 0; k < 2; k++) { const ph = ((realT * 1.6 + k * 0.5) % 1), ay = b - cell * (0.5 + ph * 1.8); g.globalAlpha = 1 - ph;
+        g.beginPath(); g.moveTo(cx - cell * 0.22, ay + cell * 0.14); g.lineTo(cx, ay - cell * 0.08); g.lineTo(cx + cell * 0.22, ay + cell * 0.14); g.stroke(); }
+      g.globalAlpha = 1;
+      glow(cx, b - r * 0.3, cell * (0.9 + pulse * 0.3), '#ffe14d', 0.7); g.globalCompositeOperation = 'source-over';
       g.fillStyle = '#ffe14d'; g.beginPath(); g.ellipse(cx, b, r, r * 0.5, 0, Math.PI, 0); g.fill();
       g.fillStyle = '#fff6c0'; g.beginPath(); g.ellipse(cx, b - r * 0.12, r * 0.55, r * 0.2, 0, Math.PI, 0); g.fill();
       break; }
@@ -412,7 +445,15 @@ function drawHUD(pal) {
   g.textAlign = 'left'; g.font = `18px Jua, sans-serif`; g.fillStyle = 'rgba(255,255,255,0.85)';
   g.fillText(`시도 ${attempts}`, 16, 24);
   if (practice) { g.fillStyle = '#7dff8a'; g.fillText('연습 모드', 16, 48); }
-  for (const c of cps) { const x = sx(c.P.x), y = sy(c.P.y); if (x < -20 || x > W + 20) continue; g.fillStyle = '#7dff8a'; g.beginPath(); g.moveTo(x, y - cell * 0.35); g.lineTo(x + cell * 0.22, y); g.lineTo(x, y + cell * 0.35); g.lineTo(x - cell * 0.22, y); g.closePath(); g.globalAlpha = 0.7; g.fill(); g.globalAlpha = 1; }
+  for (const c of cps) { if (state === 'ready' && c === cps[cps.length - 1]) continue; const x = sx(c.P.x), y = sy(c.P.y); if (x < -20 || x > W + 20) continue; g.fillStyle = '#7dff8a'; g.beginPath(); g.moveTo(x, y - cell * 0.35); g.lineTo(x + cell * 0.22, y); g.lineTo(x, y + cell * 0.35); g.lineTo(x - cell * 0.22, y); g.closePath(); g.globalAlpha = 0.7; g.fill(); g.globalAlpha = 1; }
+  if (state === 'ready') {
+    const n = Math.ceil(readyT / readyBd), f = (readyT / readyBd) % 1, sc = 1 + f * 0.35;
+    g.save(); g.translate(W / 2, H * 0.42); g.scale(sc, sc); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `${Math.round(Math.min(W, H) * 0.22)}px "Black Han Sans", Jua, sans-serif`;
+    g.lineWidth = 10; g.strokeStyle = 'rgba(0,0,0,0.45)'; g.strokeText(String(n), 0, 0); g.fillStyle = pal.acc; g.fillText(String(n), 0, 0);
+    g.font = '22px Jua, sans-serif'; g.fillStyle = '#ffffff'; g.lineWidth = 5; g.strokeText('준비!', 0, Math.min(W, H) * 0.16); g.fillText('준비!', 0, Math.min(W, H) * 0.16);
+    g.restore(); g.textBaseline = 'middle';
+  }
   let py = H * 0.3;
   g.textAlign = 'center';
   for (const p of popups) {
@@ -428,7 +469,7 @@ function roundRect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x
 function render() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   viewB = H;
-  if (state === 'menu' || state === 'settings') return renderMenu();
+  if (state === 'menu' || state === 'settings' || state === 'calib' || !L) return renderMenu();
   if (state === 'edit' || state === 'code') return renderEditor();
   const pal = PALS[L.song.pal];
   cell = Math.min(H / 12.8, W / 15);
@@ -527,10 +568,11 @@ addEventListener('pointerup', up); addEventListener('pointercancel', up);
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
   const k = e.code;
+  if ((k === 'Space' || k === 'Enter') && state !== 'play' && e.target.closest && e.target.closest('button,label')) return; // 포커스된 버튼은 기본 동작
   if (k === 'Space' || k === 'ArrowUp' || k === 'KeyW') { e.preventDefault(); if (!e.repeat) { pointers.add('k'); press(); } }
-  if ((k === 'Escape' || k === 'KeyP') && (state === 'play')) pause();
+  if ((k === 'Escape' || k === 'KeyP') && (state === 'play' || state === 'ready' || state === 'dead')) pause();
   else if (k === 'Escape' && state === 'pause') resume();
-  if (k === 'KeyR' && state === 'play') { AUDIO.stop(0.03); beginAttempt(); }
+  if (k === 'KeyR' && (state === 'play' || state === 'ready')) { AUDIO.stop(0.03); beginAttempt(); }
   if (state === 'edit') { if (k === 'ArrowRight') edPan(4); if (k === 'ArrowLeft') edPan(-4); }
 });
 addEventListener('keyup', (e) => { if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) { pointers.delete('k'); release(); } });
@@ -540,8 +582,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 // ---- 화면 전환 ----
 const OVS = ['menu', 'pauseOv', 'winOv', 'setOv', 'edBar', 'codeOv', 'hud', 'calOv'];
 function hideAll() { OVS.forEach(id => $(id).hidden = true); }
-function pause() { if (state !== 'play') return; state = 'pause'; AUDIO.stop(0.05); held = false; pointers.clear(); $('pauseOv').hidden = false; }
-function resume() { $('pauseOv').hidden = true; state = 'play'; const r = AUDIO.start(L, simT); fb = r ? null : { from: simT - 0.1, start: performance.now() / 1000 }; }
+let pausedDead = false;
+function pause() { if (state !== 'play' && state !== 'ready' && state !== 'dead') return; pausedDead = state === 'dead'; state = 'pause'; AUDIO.stop(0.05); held = false; pointers.clear(); $('pauseOv').hidden = false; }
+function resume() { $('pauseOv').hidden = true; if (pausedDead) beginAttempt(); else countdown(); }
 function toMenu() { AUDIO.stop(0.1); hideAll(); if (fromEditor) return openEditor(); state = 'menu'; buildMenu(); $('menu').hidden = false; }
 function showWin() {
   $('hud').hidden = true;
@@ -615,7 +658,7 @@ $('calTap').addEventListener('pointerdown', () => {
 });
 function openSettings() {
   hideAll(); state = 'settings'; $('setOv').hidden = false;
-  $('vol').value = save.vol; $('off').value = save.offset; $('offVal').textContent = `${save.offset}ms`;
+  $('vol').value = save.vol; $('volVal').textContent = `${Math.round(save.vol * 100)}%`; $('off').value = save.offset; $('offVal').textContent = `${save.offset}ms`;
 }
 
 // ---- 버튼 연결 ----
@@ -631,7 +674,7 @@ $('btnSet').onclick = openSettings;
 $('btnSetClose').onclick = () => { hideAll(); state = 'menu'; buildMenu(); $('menu').hidden = false; };
 $('btnCal').onclick = startCal;
 $('btnCalClose').onclick = () => { cal = null; openSettings(); };
-$('vol').oninput = (e) => { save.vol = +e.target.value; AUDIO.setVolume(save.vol); persist(); };
+$('vol').oninput = (e) => { save.vol = +e.target.value; $('volVal').textContent = `${Math.round(save.vol * 100)}%`; AUDIO.setVolume(save.vol); persist(); };
 $('off').oninput = (e) => { save.offset = +e.target.value; $('offVal').textContent = `${save.offset}ms`; persist(); };
 $('btnFull').onclick = () => { const d = document.documentElement; try { (d.requestFullscreen || d.webkitRequestFullscreen).call(d)?.catch?.(() => {}); } catch (e) {} };
 $('edSong').onchange = (e) => { ed.song = +e.target.value; edSave(); };
@@ -651,9 +694,9 @@ $('codeClose').onclick = openEditor;
 // ---- 메인 루프 ----
 let last = performance.now();
 function frame(now) {
+  requestAnimationFrame(frame); // 오류가 나도 루프가 멈추지 않게 먼저 예약
   const dt = Math.min(0.05, (now - last) / 1000); last = now; realT = now / 1000;
-  update(dt); render();
-  requestAnimationFrame(frame);
+  try { update(dt); render(); } catch (e) { console.error(e); }
 }
 buildMenu();
 if (document.fonts) document.fonts.load('20px Jua').catch(() => {});

@@ -43,7 +43,7 @@ button.main{background:var(--acc);color:#06142a;font-size:19px}
 .stars{color:#ffd34d;letter-spacing:1px}.stars s{text-decoration:none;color:rgba(255,255,255,.25)}
 .toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:14px;background:rgba(255,255,255,.12);cursor:pointer}
 .toggle input{width:22px;height:22px;accent-color:#7dff8a}
-.hint{font-size:14px;opacity:.7;margin-top:10px}
+.hint{font-size:14px;opacity:.7;margin-top:10px}.rot{display:none;color:#ffd34d;opacity:1}@media (orientation:portrait) and (max-width:900px){.rot{display:block}}
 #hud{position:fixed;top:8px;right:10px}
 #btnPause{width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;padding:0}
 .pz{display:block;width:16px;height:18px;border-left:5px solid #fff;border-right:5px solid #fff}
@@ -79,6 +79,7 @@ label.set input{accent-color:var(--acc)}
       <button id="btnSet">설정</button>
       <button id="btnFull">전체 화면</button>
     </div>
+    <div class="hint rot">화면을 가로로 돌리면 앞이 더 멀리 보여서 하기 쉬워요.</div>
     <div class="hint">연습 모드는 4박자마다 자동으로 체크포인트가 생겨요. 길게 누르면 계속 점프해요.</div>
   </div>
 </div>
@@ -92,7 +93,7 @@ label.set input{accent-color:var(--acc)}
   <div class="row"><button class="main" id="btnNext">다음 레벨</button><button id="btnWinRetry">다시 하기</button><button id="btnWinMenu">나가기</button></div></div></div>
 
 <div id="setOv" class="ov ui" hidden><div class="panel"><h2>설정</h2>
-  <label class="set">소리 크기<input type="range" id="vol" min="0" max="1" step="0.05"><span></span></label>
+  <label class="set">소리 크기<input type="range" id="vol" min="0" max="1" step="0.05"><span id="volVal"></span></label>
   <label class="set">박자 보정<input type="range" id="off" min="-200" max="250" step="5"><span id="offVal">0ms</span></label>
   <p style="font-size:15px">장애물이 음악보다 빠르거나 늦게 느껴지면 박자 맞추기를 해 보세요. 블루투스 이어폰은 보정이 꼭 필요해요.</p>
   <div class="row"><button class="main" id="btnCal">박자 맞추기</button><button id="btnSetClose">닫기</button></div></div></div>

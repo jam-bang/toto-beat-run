@@ -136,7 +136,7 @@ const CORE = (() => {
         if (P.x + K.HZX > hx0 && P.x - K.HZX < hx1 && P.y + K.HZY > hy0 && P.y - K.HZY < hy1) { P.dead = true; ev.push({ e: 'die', o }); }
       } else if (o.t === 'P') {
         if (P.padT > 0 || (P.mode !== 'hop' && P.mode !== 'flip')) return;
-        if (o.x < x1 && o.x + 1 > x0 && o.y < P.y + K.HY && o.y + 0.45 > P.y - K.HY) {
+        if (o.x < x1 && o.x + 1 > x0 && o.y < P.y + K.HY && o.y + 2.5 > P.y - K.HY && P.vy * P.gs < 12) { // 패드 위 2.5칸 기둥 안이면 발동 (누르고 있어도 놓치지 않게)
           P.vy = K.PAD * P.gs; P.grounded = false; P.padT = 0.15; ev.push({ e: 'pad', o });
         }
       } else if (o.t === 'R') {
@@ -196,7 +196,7 @@ const CORE = (() => {
     { name: '네온 정글', song: 1, diff: 2, build(b) {
       [8, 10, 12].forEach(x => b.spike(x)); b.spike(14, 2);
       b.block(16, 3, 1, 1); b.block(17, 3, 2, 1); b.spike(18, 2, 2); b.spike(20, 2); b.spike(22); b.spike(23);
-      b.pad(24, 1); b.spike(24, 3, 3); b.block(26, 8, 1, 1); b.spike(27, 1, 1, 1);
+      b.pad(24, 1); b.spike(24, 3, 2); b.block(26, 8, 1, 1); b.spike(27, 1, 1, 1);
       b.mode(28, 'flip');
       flipRun(b, 30, 8, 2, 4);
       b.coin(37, 3, 5);
