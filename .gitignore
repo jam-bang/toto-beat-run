@@ -1,0 +1,4 @@
+node_modules/
+*.png
+tools/paths.json
+.DS_Store
